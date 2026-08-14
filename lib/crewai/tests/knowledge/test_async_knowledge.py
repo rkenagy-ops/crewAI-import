@@ -1,6 +1,6 @@
 """Tests for async knowledge operations."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -30,6 +30,32 @@ class TestAsyncKnowledgeStorage:
         mock_client.asearch.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_asearch_passes_metadata_filter(self):
+        """Test that asearch passes metadata_filter to the client."""
+        mock_client = MagicMock()
+        mock_client.asearch = AsyncMock(
+            return_value=[{"content": "filtered result", "score": 0.95}]
+        )
+
+        storage = KnowledgeStorage(collection_name="test_collection")
+        storage._client = mock_client
+
+        metadata_filter = {"category": "research", "source": "doc1"}
+        results = await storage.asearch(
+            ["test query"],
+            metadata_filter=metadata_filter,
+            limit=10,
+            score_threshold=0.8,
+        )
+
+        assert len(results) == 1
+        mock_client.asearch.assert_called_once()
+        call_kwargs = mock_client.asearch.call_args.kwargs
+        assert call_kwargs["metadata_filter"] == metadata_filter
+        assert call_kwargs["limit"] == 10
+        assert call_kwargs["score_threshold"] == 0.8
+
+    @pytest.mark.asyncio
     async def test_asearch_empty_query_raises_error(self):
         """Test that asearch handles empty query."""
         storage = KnowledgeStorage(collection_name="test_collection")
@@ -54,6 +80,45 @@ class TestAsyncKnowledgeStorage:
             collection_name="knowledge_test_collection"
         )
         mock_client.aadd_documents.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_asave_with_metadata(self):
+        """Test that asave attaches metadata to each document."""
+        mock_client = MagicMock()
+        mock_client.aget_or_create_collection = AsyncMock()
+        mock_client.aadd_documents = AsyncMock()
+
+        storage = KnowledgeStorage(collection_name="test_collection")
+        storage._client = mock_client
+
+        metadata = {"source": "test", "category": "research"}
+        await storage.asave(["doc1", "doc2"], metadata=metadata)
+
+        mock_client.aadd_documents.assert_called_once()
+        call_kwargs = mock_client.aadd_documents.call_args.kwargs
+        documents = call_kwargs["documents"]
+        assert len(documents) == 2
+        for doc in documents:
+            assert doc["metadata"] == metadata
+
+    @pytest.mark.asyncio
+    async def test_asave_without_metadata(self):
+        """Test that asave works without metadata (backward compatibility)."""
+        mock_client = MagicMock()
+        mock_client.aget_or_create_collection = AsyncMock()
+        mock_client.aadd_documents = AsyncMock()
+
+        storage = KnowledgeStorage(collection_name="test_collection")
+        storage._client = mock_client
+
+        await storage.asave(["doc1", "doc2"])
+
+        mock_client.aadd_documents.assert_called_once()
+        call_kwargs = mock_client.aadd_documents.call_args.kwargs
+        documents = call_kwargs["documents"]
+        assert len(documents) == 2
+        for doc in documents:
+            assert "metadata" not in doc
 
     @pytest.mark.asyncio
     async def test_areset_calls_client_delete(self):
@@ -95,6 +160,37 @@ class TestAsyncKnowledge:
             ["test query"],
             limit=5,
             score_threshold=0.6,
+            metadata_filter=None,
+        )
+
+    @pytest.mark.asyncio
+    async def test_aquery_passes_metadata_filter(self):
+        """Test that aquery passes metadata_filter to storage.asearch."""
+        mock_storage = MagicMock(spec=KnowledgeStorage)
+        mock_storage.asearch = AsyncMock(
+            return_value=[{"content": "filtered result", "score": 0.9}]
+        )
+
+        knowledge = Knowledge(
+            collection_name="test",
+            sources=[],
+            storage=mock_storage,
+        )
+
+        metadata_filter = {"source": "docs", "category": "guide"}
+        results = await knowledge.aquery(
+            ["test query"],
+            results_limit=3,
+            score_threshold=0.7,
+            metadata_filter=metadata_filter,
+        )
+
+        assert len(results) == 1
+        mock_storage.asearch.assert_called_once_with(
+            ["test query"],
+            limit=3,
+            score_threshold=0.7,
+            metadata_filter=metadata_filter,
         )
 
     @pytest.mark.asyncio

@@ -9,7 +9,7 @@ from hashlib import md5
 import re
 import sys
 from typing import Any, cast
-from unittest.mock import ANY, MagicMock, call, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, call, patch
 
 from crewai.agent import Agent
 from crewai.agents import CacheHandler
@@ -4989,3 +4989,154 @@ def test_memory_remember_receives_task_content():
     assert "Researcher" in raw
     assert "Expected result:" in raw
     assert "Result:" in raw
+
+
+class TestCrewQueryKnowledge:
+    """Tests for Crew.query_knowledge and aquery_knowledge methods."""
+
+    def test_query_knowledge_returns_results_when_knowledge_configured(
+        self, researcher, writer
+    ):
+        """query_knowledge() should return results when crew has knowledge."""
+        mock_knowledge = MagicMock(spec=Knowledge)
+        mock_knowledge.query.return_value = [
+            {"content": "relevant doc", "score": 0.9}
+        ]
+
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+            knowledge=mock_knowledge,
+        )
+
+        results = crew.query_knowledge(["test query"])
+
+        assert results is not None
+        assert len(results) == 1
+        assert results[0]["content"] == "relevant doc"
+        mock_knowledge.query.assert_called_once()
+
+    def test_query_knowledge_returns_none_when_no_knowledge(
+        self, researcher, writer
+    ):
+        """query_knowledge() should return None when crew has no knowledge."""
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+        )
+
+        results = crew.query_knowledge(["test query"])
+
+        assert results is None
+
+    def test_query_knowledge_passes_metadata_filter(self, researcher, writer):
+        """query_knowledge() should pass metadata_filter to knowledge.query."""
+        mock_knowledge = MagicMock(spec=Knowledge)
+        mock_knowledge.query.return_value = [
+            {"content": "filtered doc", "score": 0.95}
+        ]
+
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+            knowledge=mock_knowledge,
+        )
+
+        metadata_filter = {"source": "docs", "category": "guide"}
+        results = crew.query_knowledge(
+            ["test query"],
+            results_limit=3,
+            score_threshold=0.7,
+            metadata_filter=metadata_filter,
+        )
+
+        assert results is not None
+        assert len(results) == 1
+        mock_knowledge.query.assert_called_once_with(
+            ["test query"],
+            results_limit=3,
+            score_threshold=0.7,
+            metadata_filter=metadata_filter,
+        )
+
+    @pytest.mark.asyncio
+    async def test_aquery_knowledge_returns_results_when_knowledge_configured(
+        self, researcher, writer
+    ):
+        """aquery_knowledge() should return results when crew has knowledge."""
+        mock_knowledge = MagicMock(spec=Knowledge)
+        mock_knowledge.aquery = AsyncMock(
+            return_value=[{"content": "async result", "score": 0.88}]
+        )
+
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+            knowledge=mock_knowledge,
+        )
+
+        results = await crew.aquery_knowledge(["test query"])
+
+        assert results is not None
+        assert len(results) == 1
+        assert results[0]["content"] == "async result"
+        mock_knowledge.aquery.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_aquery_knowledge_returns_none_when_no_knowledge(
+        self, researcher, writer
+    ):
+        """aquery_knowledge() should return None when crew has no knowledge."""
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+        )
+
+        results = await crew.aquery_knowledge(["test query"])
+
+        assert results is None
+
+    @pytest.mark.asyncio
+    async def test_aquery_knowledge_passes_metadata_filter(
+        self, researcher, writer
+    ):
+        """aquery_knowledge() should pass metadata_filter to knowledge.aquery."""
+        mock_knowledge = MagicMock(spec=Knowledge)
+        mock_knowledge.aquery = AsyncMock(
+            return_value=[{"content": "filtered async", "score": 0.92}]
+        )
+
+        crew = Crew(
+            agents=[researcher, writer],
+            tasks=[
+                Task(description="Task 1", expected_output="output", agent=researcher),
+            ],
+            knowledge=mock_knowledge,
+        )
+
+        metadata_filter = {"source": "api", "version": "v2"}
+        results = await crew.aquery_knowledge(
+            ["test query"],
+            results_limit=5,
+            score_threshold=0.65,
+            metadata_filter=metadata_filter,
+        )
+
+        assert results is not None
+        assert len(results) == 1
+        mock_knowledge.aquery.assert_called_once_with(
+            ["test query"],
+            results_limit=5,
+            score_threshold=0.65,
+            metadata_filter=metadata_filter,
+        )

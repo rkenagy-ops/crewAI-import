@@ -636,3 +636,94 @@ def test_hash_based_id_generation_with_doc_id_in_metadata(mock_vector_db):
     for doc_id in result_without_doc_id.ids:
         assert len(doc_id) == 64, "ID should be 64 characters"
         assert all(c in "0123456789abcdef" for c in doc_id), "ID should be hex"
+
+
+class TestKnowledgeConfig:
+    """Tests for KnowledgeConfig metadata_filter field."""
+
+    def test_metadata_filter_defaults_to_none(self):
+        """KnowledgeConfig should default metadata_filter to None."""
+        from crewai.knowledge.knowledge_config import KnowledgeConfig
+
+        config = KnowledgeConfig()
+        assert config.metadata_filter is None
+        assert config.results_limit == 5
+        assert config.score_threshold == 0.6
+
+    def test_metadata_filter_custom_value(self):
+        """KnowledgeConfig should accept custom metadata_filter."""
+        from crewai.knowledge.knowledge_config import KnowledgeConfig
+
+        metadata_filter = {"source": "docs", "category": "guide"}
+        config = KnowledgeConfig(
+            metadata_filter=metadata_filter,
+            results_limit=10,
+            score_threshold=0.7,
+        )
+        assert config.metadata_filter == metadata_filter
+        assert config.results_limit == 10
+        assert config.score_threshold == 0.7
+
+
+class TestKnowledgeMetadata:
+    """Tests for Knowledge metadata_filter propagation (sync path)."""
+
+    def test_query_passes_metadata_filter_to_storage(self):
+        """Knowledge.query should pass metadata_filter to storage.search."""
+        from unittest.mock import MagicMock
+
+        from crewai.knowledge.knowledge import Knowledge
+        from crewai.knowledge.storage.base_knowledge_storage import (
+            BaseKnowledgeStorage,
+        )
+
+        mock_storage = MagicMock(spec=BaseKnowledgeStorage)
+        mock_storage.search.return_value = [
+            {"content": "filtered result", "score": 0.9}
+        ]
+
+        knowledge = Knowledge(
+            collection_name="test",
+            sources=[],
+            storage=mock_storage,
+        )
+
+        metadata_filter = {"source": "api", "version": "v1"}
+        results = knowledge.query(
+            ["test query"],
+            results_limit=3,
+            score_threshold=0.75,
+            metadata_filter=metadata_filter,
+        )
+
+        assert len(results) == 1
+        mock_storage.search.assert_called_once_with(
+            ["test query"],
+            limit=3,
+            score_threshold=0.75,
+            metadata_filter=metadata_filter,
+        )
+
+    def test_query_without_metadata_filter_defaults_none(self):
+        """Knowledge.query should pass metadata_filter=None by default."""
+        from unittest.mock import MagicMock
+
+        from crewai.knowledge.knowledge import Knowledge
+        from crewai.knowledge.storage.base_knowledge_storage import (
+            BaseKnowledgeStorage,
+        )
+
+        mock_storage = MagicMock(spec=BaseKnowledgeStorage)
+        mock_storage.search.return_value = []
+
+        knowledge = Knowledge(
+            collection_name="test",
+            sources=[],
+            storage=mock_storage,
+        )
+
+        knowledge.query(["test query"])
+
+        mock_storage.search.assert_called_once()
+        call_kwargs = mock_storage.search.call_args.kwargs
+        assert call_kwargs["metadata_filter"] is None

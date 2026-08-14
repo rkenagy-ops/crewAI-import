@@ -35,12 +35,36 @@ class BaseKnowledgeStorage(BaseModel, ABC):
         """Search for documents in the knowledge base asynchronously."""
 
     @abstractmethod
-    def save(self, documents: list[str]) -> None:
-        """Save documents to the knowledge base."""
+    def save(
+        self,
+        documents: list[str],
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Save documents to the knowledge base.
+
+        Args:
+            documents: List of document strings to save.
+            metadata: Optional metadata dict attached to every saved document.
+                When ``None`` (the default), no metadata is attached and
+                existing custom storage implementations that don't yet accept
+                this parameter remain compatible.
+        """
 
     @abstractmethod
-    async def asave(self, documents: list[str]) -> None:
-        """Save documents to the knowledge base asynchronously."""
+    async def asave(
+        self,
+        documents: list[str],
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """Save documents to the knowledge base asynchronously.
+
+        Args:
+            documents: List of document strings to save.
+            metadata: Optional metadata dict attached to every saved document.
+                When ``None`` (the default), no metadata is attached and
+                existing custom storage implementations that don't yet accept
+                this parameter remain compatible.
+        """
 
     @abstractmethod
     def reset(self) -> None:
